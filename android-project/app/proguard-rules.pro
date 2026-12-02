@@ -1,0 +1,2 @@
+-keep class com.unrespirolector.reader.data.local.entity.** { *; }
+-dontwarn org.xmlpull.v1.**

@@ -1,0 +1,81 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --paper-bg: #F6F3EB;
+    --paper-surface: #EFECE3;
+    --paper-border: #E4E1D8;
+    --ink-primary: #252525;
+    --ink-muted: #8A8A8A;
+    --accent-sage: #5C6B55;
+  }
+
+  .dark {
+    --paper-bg: #151514;
+    --paper-surface: #1E1E1C;
+    --paper-border: #2C2C29;
+    --ink-primary: #ECE9E0;
+    --ink-muted: #9B988F;
+    --accent-sage: #7D9174;
+  }
+
+  html {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  .font-serif-reader {
+    font-family: 'Lora', Georgia, Cambria, 'Times New Roman', serif;
+  }
+
+  .font-sans-ui {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  .font-mono-tabular {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle book paper texture & realistic 3D page-turn utilities */
+.book-stage {
+  perspective: 2200px;
+}
+
+.book-leaf {
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  will-change: transform, opacity, filter;
+}
+
+/* Custom thin scrollbar for library & reader */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(138, 138, 138, 0.3);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(138, 138, 138, 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .book-leaf {
+    transition: opacity 120ms ease-out !important;
+    transform: none !important;
+  }
+}

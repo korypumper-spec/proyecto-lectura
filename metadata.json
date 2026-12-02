@@ -1,0 +1,6 @@
+{
+  "name": "Un Respiro Lector",
+  "description": "Lector de libros digitales local y sin conexión con experiencia de libro físico, estadísticas reales y modo nocturno personalizable.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
