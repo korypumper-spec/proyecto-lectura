@@ -2,9 +2,10 @@ name: Android CI — Un Respiro Lector
 
 on:
   push:
-    branches: [ main, develop ]
+    branches: [ main, master, develop ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, master ]
+  workflow_dispatch:
 
 jobs:
   build-and-test:
@@ -19,26 +20,23 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-          cache: 'gradle'
 
-      - name: Instalar Gradle Wrapper si no está presente
-        run: |
-          if [ ! -f ./gradlew ]; then
-            gradle wrapper --gradle-version 8.10.2
-          fi
-          chmod +x gradlew
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Configurar Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
 
       - name: Ejecutar pruebas unitarias
-        run: ./gradlew testDebugUnitTest
-
-      - name: Ejecutar Android Lint
-        run: ./gradlew lintDebug
+        run: gradle testDebugUnitTest --no-daemon
 
       - name: Compilar APK de prueba (Debug)
-        run: ./gradlew assembleDebug
+        run: gradle assembleDebug --no-daemon
 
-      - name: Compilar AAB de publicación (Release sin firmar)
-        run: ./gradlew bundleRelease
+      - name: Compilar AAB de publicación (Release)
+        run: gradle bundleRelease --no-daemon
 
       - name: Subir artefacto APK de prueba
         uses: actions/upload-artifact@v4

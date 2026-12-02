@@ -6,3 +6,14 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Android & Gradle build outputs / local secrets
+android-project/.gradle/
+android-project/build/
+android-project/**/build/
+android-project/local.properties
+android-project/keystore.properties
+android-project/*.jks
+android-project/*.keystore
+android-project/.idea/
+android-project/*.iml

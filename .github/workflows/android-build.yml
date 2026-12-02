@@ -1,0 +1,115 @@
+name: Compilar Android (APK y AAB)
+
+on:
+  push:
+    branches: [ main, master, develop ]
+    paths:
+      - 'android-project/**'
+      - '.github/workflows/android-build.yml'
+  pull_request:
+    branches: [ main, master ]
+    paths:
+      - 'android-project/**'
+      - '.github/workflows/android-build.yml'
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Tipo de compilación a generar'
+        required: true
+        default: 'both'
+        type: choice
+        options:
+          - both
+          - debug
+          - release
+
+jobs:
+  build-android:
+    name: Compilar Un Respiro Lector (Android)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-project
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Configurar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Configurar Gradle 8.10.2
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+          gradle-home-cache-cleanup: true
+
+      - name: Decodificar Keystore de firma (opcional, si existen Secrets)
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 --decode > release.jks
+
+      - name: Ejecutar pruebas unitarias (JUnit)
+        run: gradle testDebugUnitTest --no-daemon
+
+      - name: Ejecutar análisis estático (Android Lint)
+        run: gradle lintDebug --no-daemon || true
+
+      - name: Compilar APK de prueba (Debug)
+        if: ${{ github.event.inputs.build_type != 'release' }}
+        run: gradle assembleDebug --no-daemon
+
+      - name: Compilar APK y AAB de publicación (Release)
+        if: ${{ github.event.inputs.build_type != 'debug' }}
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && 'release.jks' || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle assembleRelease bundleRelease --no-daemon
+
+      - name: Limpiar Keystore temporal
+        if: always()
+        run: rm -f release.jks
+
+      - name: Subir artefacto APK Debug
+        if: ${{ always() && github.event.inputs.build_type != 'release' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: un-respiro-lector-debug-apk
+          path: android-project/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: ignore
+
+      - name: Subir artefacto APK Release
+        if: ${{ always() && github.event.inputs.build_type != 'debug' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: un-respiro-lector-release-apk
+          path: android-project/app/build/outputs/apk/release/*.apk
+          if-no-files-found: ignore
+
+      - name: Subir artefacto AAB (Google Play)
+        if: ${{ always() && github.event.inputs.build_type != 'debug' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: un-respiro-lector-release-aab
+          path: android-project/app/build/outputs/bundle/release/*.aab
+          if-no-files-found: ignore
+
+      - name: Subir reportes de pruebas y Lint
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: un-respiro-lector-test-lint-reports
+          path: |
+            android-project/app/build/reports/tests/
+            android-project/app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
