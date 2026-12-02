@@ -1,5 +1,9 @@
 package com.unrespirolector.reader.ui.screens
 
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
+import android.net.Uri
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,6 +32,7 @@ import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -59,13 +65,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.unrespirolector.reader.data.files.DiscoveredDocument
 import com.unrespirolector.reader.data.local.dao.BookWithPosition
 import com.unrespirolector.reader.data.local.entity.DailyStatEntity
 import com.unrespirolector.reader.data.local.entity.ReadingGoalEntity
@@ -75,7 +85,10 @@ import com.unrespirolector.reader.reader.engine.ParsedBookDocument
 import com.unrespirolector.reader.reader.engine.ReflowPaginator
 import com.unrespirolector.reader.ui.components.PageCurlBookView
 import com.unrespirolector.reader.ui.theme.SageAccent
+import com.unrespirolector.reader.viewmodel.ReaderViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -152,6 +165,77 @@ fun OnboardingDialog(
             }
         }
     )
+}
+
+@Composable
+fun FolderScanDialog(
+    scanState: ReaderViewModel.ScanUiState,
+    onCancel: () -> Unit,
+    onImportAll: (List<DiscoveredDocument>) -> Unit
+) {
+    when (scanState) {
+        ReaderViewModel.ScanUiState.Idle -> Unit
+        is ReaderViewModel.ScanUiState.Scanning -> {
+            AlertDialog(
+                onDismissRequest = onCancel,
+                title = { Text("Buscando libros en carpeta...") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        Text("Carpeta actual: ${scanState.folder}", style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            "${scanState.scanned} archivos revisados · ${scanState.found} libros compatibles",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = onCancel) { Text("Cancelar") }
+                }
+            )
+        }
+        is ReaderViewModel.ScanUiState.Results -> {
+            val importable = remember(scanState.items) {
+                scanState.items.filter { !it.isDuplicate && it.format != null }
+            }
+            AlertDialog(
+                onDismissRequest = onCancel,
+                title = { Text("Libros encontrados (${scanState.items.size})") },
+                text = {
+                    if (scanState.items.isEmpty()) {
+                        Text("No se encontraron archivos EPUB, PDF, TXT, HTML o FB2 en la carpeta elegida.")
+                    } else {
+                        LazyColumn(modifier = Modifier.heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            items(scanState.items) { item ->
+                                Column {
+                                    Text(item.fileName, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        when {
+                                            item.isDuplicate -> "${item.extension} · Ya en biblioteca · ${item.relativePath}"
+                                            item.unsupportedReason != null -> item.unsupportedReason
+                                            else -> "${item.extension} · ${item.relativePath}"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = importable.isNotEmpty(),
+                        onClick = { onImportAll(importable) }
+                    ) {
+                        Text("Importar (${importable.size})")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = onCancel) { Text("Cerrar") }
+                }
+            )
+        }
+    }
 }
 
 @Composable
@@ -473,6 +557,7 @@ fun ReaderScreen(
     ) -> Unit,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
     val sessionId = remember { UUID.randomUUID().toString() }
     val sessionStart = remember { System.currentTimeMillis() }
     var stageWidthPx by remember { mutableIntStateOf(900) }
@@ -495,18 +580,68 @@ fun ReaderScreen(
     val totalPages = if (document?.isFixedLayout == true) document.pdfPageCount.coerceAtLeast(1)
     else pages.size.coerceAtLeast(1)
 
-    var currentPage by remember {
-        mutableIntStateOf(if (startFromBeginning) 1 else (bookItem.position?.currentPage ?: 1).coerceIn(1, totalPages))
+    var currentPage by remember { mutableIntStateOf(1) }
+    var positionInitialized by remember(bookItem.book.id, startFromBeginning) { mutableStateOf(false) }
+
+    LaunchedEffect(document, pages.size) {
+        if (document != null && !positionInitialized) {
+            currentPage = if (startFromBeginning) {
+                1
+            } else {
+                val savedOffset = bookItem.position?.anchorOffset ?: 0
+                if (!document.isFixedLayout && savedOffset > 0 && pages.isNotEmpty()) {
+                    ReflowPaginator.findPageForOffset(pages, savedOffset)
+                } else {
+                    (bookItem.position?.currentPage ?: 1).coerceIn(1, totalPages)
+                }
+            }
+            positionInitialized = true
+        }
     }
+
     var showChrome by remember { mutableStateOf(true) }
+    var showAppearanceSheet by remember { mutableStateOf(false) }
     var elapsedSeconds by remember { mutableLongStateOf(0L) }
-    val seenPages = remember { mutableSetOf(currentPage) }
+    val seenPages = remember { mutableSetOf<Int>() }
+    var pdfBitmap by remember { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(currentPage) {
+        seenPages.add(currentPage)
+    }
 
     LaunchedEffect(document) {
         if (document != null) {
             while (true) {
                 delay(1000L)
                 elapsedSeconds += 1L
+            }
+        }
+    }
+
+    LaunchedEffect(document, currentPage, stageWidthPx, stageHeightPx) {
+        if (document?.isFixedLayout == true && stageWidthPx > 0 && stageHeightPx > 0) {
+            pdfBitmap = withContext(Dispatchers.IO) {
+                runCatching {
+                    val uri = Uri.parse(bookItem.book.documentUri)
+                    context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                        PdfRenderer(pfd).use { renderer ->
+                            val idx = (currentPage - 1).coerceIn(0, renderer.pageCount - 1)
+                            renderer.openPage(idx).use { page ->
+                                val scale = minOf(
+                                    stageWidthPx.toFloat() / page.width.toFloat(),
+                                    stageHeightPx.toFloat() / page.height.toFloat()
+                                ).coerceAtLeast(0.5f)
+                                val bmp = Bitmap.createBitmap(
+                                    (page.width * scale).toInt().coerceAtLeast(1),
+                                    (page.height * scale).toInt().coerceAtLeast(1),
+                                    Bitmap.Config.ARGB_8888
+                                )
+                                page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                bmp
+                            }
+                        }
+                    }
+                }.getOrNull()
             }
         }
     }
@@ -526,6 +661,41 @@ fun ReaderScreen(
         "sepia" -> Color(0xFF3A2C1D)
         "night" -> Color(0xFFE2DFD5)
         else -> Color(0xFF252525)
+    }
+
+    if (showAppearanceSheet) {
+        AlertDialog(
+            onDismissRequest = { showAppearanceSheet = false },
+            title = { Text("Lectura y modo nocturno") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("light" to "Papel", "sepia" to "Sepia", "night" to "Noche").forEach { (id, label) ->
+                            OutlinedButton(onClick = { onUpdatePreferences { it.copy(readerThemeMode = id) } }) {
+                                Text(label)
+                            }
+                        }
+                    }
+                    Text("Tamaño de letra: ${preferences.fontSizeSp.toInt()} sp")
+                    Slider(
+                        value = preferences.fontSizeSp,
+                        onValueChange = { v -> onUpdatePreferences { it.copy(fontSizeSp = v) } },
+                        valueRange = 14f..28f
+                    )
+                    Text("Paso de página")
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("curl" to "3D", "slide" to "Suave", "none" to "Directo").forEach { (id, label) ->
+                            OutlinedButton(onClick = { onUpdatePreferences { it.copy(pageTurnMode = id) } }) {
+                                Text(label)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAppearanceSheet = false }) { Text("Listo") }
+            }
+        )
     }
 
     Scaffold(
@@ -557,6 +727,9 @@ fun ReaderScreen(
                             }
                         }) {
                             Icon(Icons.Default.DarkMode, contentDescription = "Modo nocturno")
+                        }
+                        IconButton(onClick = { showAppearanceSheet = true }) {
+                            Icon(Icons.Default.Tune, contentDescription = "Tipografía")
                         }
                     }
                 )
@@ -591,28 +764,42 @@ fun ReaderScreen(
                     onNextPage = {
                         if (currentPage < totalPages) {
                             currentPage += 1
-                            seenPages.add(currentPage)
                         }
                     },
                     onPrevPage = {
                         if (currentPage > 1) {
                             currentPage -= 1
-                            seenPages.add(currentPage)
                         }
                     },
                     onToggleChrome = { showChrome = !showChrome }
                 ) {
-                    val pageContentText = pages.getOrNull(currentPage - 1)?.text ?: "Página $currentPage de $totalPages"
-                    Text(
-                        text = pageContentText,
-                        color = textColor,
-                        fontSize = preferences.fontSizeSp.sp,
-                        lineHeight = (preferences.fontSizeSp * preferences.lineHeightMultiplier).sp,
-                        fontFamily = if (preferences.fontFamily == "serif") FontFamily.Serif else FontFamily.SansSerif,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = preferences.marginHorizontalDp.dp, vertical = 20.dp)
-                    )
+                    if (document.isFixedLayout) {
+                        val bmp = pdfBitmap
+                        if (bmp != null) {
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = "Página $currentPage de PDF",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize().padding(8.dp)
+                            )
+                        } else {
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator()
+                            }
+                        }
+                    } else {
+                        val pageContentText = pages.getOrNull(currentPage - 1)?.text ?: ""
+                        Text(
+                            text = pageContentText,
+                            color = textColor,
+                            fontSize = preferences.fontSizeSp.sp,
+                            lineHeight = (preferences.fontSizeSp * preferences.lineHeightMultiplier).sp,
+                            fontFamily = if (preferences.fontFamily == "serif") FontFamily.Serif else FontFamily.SansSerif,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = preferences.marginHorizontalDp.dp, vertical = 20.dp)
+                        )
+                    }
                 }
             }
         }

@@ -18,6 +18,7 @@ import com.unrespirolector.reader.data.local.dao.BookWithPosition
 import com.unrespirolector.reader.data.local.entity.ReadingGoalEntity
 import com.unrespirolector.reader.reader.engine.ParsedBookDocument
 import com.unrespirolector.reader.ui.screens.AppSection
+import com.unrespirolector.reader.ui.screens.FolderScanDialog
 import com.unrespirolector.reader.ui.screens.HomeScreen
 import com.unrespirolector.reader.ui.screens.LibraryScreen
 import com.unrespirolector.reader.ui.screens.MainAppScaffold
@@ -38,6 +39,7 @@ class MainActivity : ComponentActivity() {
             val dailyStats by vm.dailyStats.collectAsState()
             val goalsState by vm.goals.collectAsState()
             val prefs by vm.preferences.collectAsState()
+            val scanState by vm.scanState.collectAsState()
 
             val goals = goalsState ?: ReadingGoalEntity()
             var currentSection by remember { mutableStateOf(AppSection.HOME) }
@@ -94,6 +96,12 @@ class MainActivity : ComponentActivity() {
                         onDismiss = { vm.dismissOnboarding() }
                     )
                 }
+
+                FolderScanDialog(
+                    scanState = scanState,
+                    onCancel = vm::cancelFolderScan,
+                    onImportAll = vm::importDiscovered
+                )
 
                 val readingTarget = activeBook
                 if (readingTarget != null) {
