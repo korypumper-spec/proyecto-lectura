@@ -14,12 +14,16 @@ object ReadingStatsCalculator {
      * Porcentaje de lectura = (posición actual / posición total) × 100
      * Limitado estrictamente entre 0% y 100%.
      */
+    
     fun calculateProgressPercent(currentPosition: Int, totalPositions: Int): Float {
-        if (totalPositions <= 0 || currentPosition <= 0) return 0f
-        val raw = (currentPosition.toDouble() / totalPositions.toDouble()) * 100.0
-        val clamped = raw.coerceIn(0.0, 100.0)
-        return ((clamped * 10.0).toInt()) / 10f
-    }
+    if (totalPositions <= 0 || currentPosition <= 0) return 0f
+
+    val raw = (currentPosition.toDouble() / totalPositions.toDouble()) * 100.0
+    val clamped = raw.coerceIn(0.0, 100.0)
+
+    return (clamped * 10.0).roundToInt() / 10f
+}
+
 
     data class StreakSummary(val currentStreak: Int, val maxStreak: Int)
 
