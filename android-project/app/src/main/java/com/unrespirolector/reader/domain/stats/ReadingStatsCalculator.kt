@@ -3,6 +3,7 @@ package com.unrespirolector.reader.domain.stats
 import com.unrespirolector.reader.data.local.entity.DailyStatEntity
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
 
 object ReadingStatsCalculator {
 
