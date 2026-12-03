@@ -64,7 +64,7 @@ jobs:
           fi
 
       - name: Ejecutar pruebas unitarias
-        run: gradle testDebugUnitTest --no-daemon
+        run: gradle testDebugUnitTest --no-daemon --stacktrace --info
 
       - name: Ejecutar Android Lint
         run: gradle lintDebug --no-daemon
