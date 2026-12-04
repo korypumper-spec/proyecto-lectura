@@ -31,12 +31,17 @@
             </intent-filter>
 
             <!-- Permitir abrir archivos EPUB, PDF y TXT desde otros exploradores -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="application/epub+zip" />
-                <data android:mimeType="application/pdf" />
-                <data android:mimeType="text/plain" />
+            <!-- Permitir abrir libros desde otros exploradores -->
+            <intent-filter tools:ignore="AppLinkUrlError">
+
+         <action android:name="android.intent.action.VIEW" />
+
+         <category android:name="android.intent.category.DEFAULT" />
+
+         <data android:mimeType="application/epub+zip" />
+         <data android:mimeType="application/pdf" />
+         <data android:mimeType="text/plain" />
+
             </intent-filter>
         </activity>
     </application>
