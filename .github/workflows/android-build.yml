@@ -1,22 +1,30 @@
-name: Compilar Android (APK y AAB)
+name: Compilar Un Respiro Lector (Web y Android APK/AAB)
 
 on:
   push:
     branches: [main, master, develop]
     paths:
       - 'android-project/**'
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
       - '.github/workflows/android-build.yml'
 
   pull_request:
     branches: [main, master]
     paths:
       - 'android-project/**'
+      - 'src/**'
+      - 'public/**'
+      - 'index.html'
+      - 'package.json'
       - '.github/workflows/android-build.yml'
 
   workflow_dispatch:
     inputs:
       build_type:
-        description: 'Tipo de compilación'
+        description: 'Tipo de compilación Android'
         required: true
         default: 'both'
         type: choice
@@ -26,8 +34,38 @@ on:
           - release
 
 jobs:
+  verify-web:
+    name: Verificar aplicación Web (Vite + TypeScript)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Instalar dependencias
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Verificar tipos TypeScript
+        run: npm run lint
+
+      - name: Ejecutar pruebas de estadísticas
+        run: npx tsx src/services/statsCalculator.test.ts
+
+      - name: Compilar aplicación Web
+        run: npm run build
+
   build-android:
-    name: Compilar Un Respiro Lector
+    name: Compilar Android (APK y AAB)
     runs-on: ubuntu-latest
 
     defaults:
@@ -47,7 +85,7 @@ jobs:
       - name: Configurar Android SDK
         uses: android-actions/setup-android@v4
 
-      - name: Configurar Gradle
+      - name: Configurar Gradle 8.10.2
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
@@ -64,7 +102,7 @@ jobs:
           fi
 
       - name: Ejecutar pruebas unitarias
-        run: gradle testDebugUnitTest --no-daemon --stacktrace --info
+        run: gradle testDebugUnitTest --no-daemon --stacktrace
 
       - name: Ejecutar Android Lint
         run: gradle lintDebug --no-daemon
@@ -78,6 +116,7 @@ jobs:
         env:
           ANDROID_KEYSTORE_PATH: release.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEYSTORE_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |

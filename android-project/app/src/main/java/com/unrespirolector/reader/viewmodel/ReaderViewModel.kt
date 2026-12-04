@@ -2,7 +2,6 @@ package com.unrespirolector.reader.viewmodel
 
 import android.app.Application
 import android.net.Uri
-import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.unrespirolector.reader.data.files.BookImportManager
@@ -88,9 +87,7 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
 
             for (uri in uris) {
                 importManager.takePersistableReadPermission(uri)
-                val doc = DocumentFile.fromSingleUri(getApplication(), uri)
-                val fileName = doc?.name ?: "libro"
-                val size = doc?.length() ?: 0L
+                val (fileName, size) = importManager.resolveFileNameAndSize(uri)
                 val inspection = BookFormatRegistry.inspectFileName(fileName)
 
                 if (inspection.format == null) {
@@ -160,6 +157,17 @@ class ReaderViewModel(application: Application) : AndroidViewModel(application) 
         scanJob = viewModelScope.launch {
             val fps = dao.getAllFingerprints().toSet()
             val results = importManager.scanFolderTree(treeUri, fps) { scanned, found, folder ->
+                _scanState.value = ScanUiState.Scanning(scanned, found, folder)
+            }
+            _scanState.value = ScanUiState.Results(results)
+        }
+    }
+
+    fun startDeviceStorageScan() {
+        scanJob?.cancel()
+        scanJob = viewModelScope.launch {
+            val fps = dao.getAllFingerprints().toSet()
+            val results = importManager.scanDeviceStorage(fps) { scanned, found, folder ->
                 _scanState.value = ScanUiState.Scanning(scanned, found, folder)
             }
             _scanState.value = ScanUiState.Results(results)

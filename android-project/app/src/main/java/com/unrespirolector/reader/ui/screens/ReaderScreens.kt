@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,11 +19,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -31,8 +35,11 @@ import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -70,11 +77,13 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.unrespirolector.reader.R
 import com.unrespirolector.reader.data.files.DiscoveredDocument
 import com.unrespirolector.reader.data.local.dao.BookWithPosition
 import com.unrespirolector.reader.data.local.entity.DailyStatEntity
@@ -83,6 +92,7 @@ import com.unrespirolector.reader.data.preferences.ReaderPreferences
 import com.unrespirolector.reader.domain.stats.ReadingStatsCalculator
 import com.unrespirolector.reader.reader.engine.ParsedBookDocument
 import com.unrespirolector.reader.reader.engine.ReflowPaginator
+import com.unrespirolector.reader.ui.components.BottomAdBannerSlot
 import com.unrespirolector.reader.ui.components.PageCurlBookView
 import com.unrespirolector.reader.ui.theme.SageAccent
 import com.unrespirolector.reader.viewmodel.ReaderViewModel
@@ -93,6 +103,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.roundToInt
 
 enum class AppSection(val label: String) {
     HOME("Inicio"),
@@ -102,38 +113,101 @@ enum class AppSection(val label: String) {
 }
 
 @Composable
+fun SplashOverlay() {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFFF6F3EB))
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Image(
+                painter = painterResource(id = R.drawable.app_logo_zen),
+                contentDescription = "Un Respiro Lector",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(168.dp)
+                    .clip(RoundedCornerShape(28.dp))
+                    .border(1.dp, Color(0xFFE4E1D8), RoundedCornerShape(28.dp))
+            )
+            Text(
+                text = "Un Respiro Lector",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFF252525)
+            )
+            Text(
+                text = "Biblioteca digital y lectura 100% local",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color(0xFF6B6A64)
+            )
+            CircularProgressIndicator(
+                color = SageAccent,
+                modifier = Modifier.size(28.dp),
+                strokeWidth = 2.5.dp
+            )
+        }
+    }
+}
+
+@Composable
+fun TopLeftBrandEmblem(modifier: Modifier = Modifier) {
+    Image(
+        painter = painterResource(id = R.drawable.app_logo_zen),
+        contentDescription = "Emblema Un Respiro Lector",
+        contentScale = ContentScale.Crop,
+        modifier = modifier
+            .size(36.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(10.dp))
+    )
+}
+
+@Composable
 fun MainAppScaffold(
     currentSection: AppSection,
     onSelectSection: (AppSection) -> Unit,
+    showAdBanner: Boolean = true,
+    onDismissAdBanner: () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit
 ) {
     Scaffold(
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = currentSection == AppSection.HOME,
-                    onClick = { onSelectSection(AppSection.HOME) },
-                    icon = { Icon(Icons.Default.Home, contentDescription = "Inicio") },
-                    label = { Text("Inicio") }
+            Column(modifier = Modifier.fillMaxWidth()) {
+                BottomAdBannerSlot(
+                    visible = showAdBanner,
+                    onDismiss = onDismissAdBanner
                 )
-                NavigationBarItem(
-                    selected = currentSection == AppSection.LIBRARY,
-                    onClick = { onSelectSection(AppSection.LIBRARY) },
-                    icon = { Icon(Icons.Default.Book, contentDescription = "Biblioteca") },
-                    label = { Text("Biblioteca") }
-                )
-                NavigationBarItem(
-                    selected = currentSection == AppSection.STATS,
-                    onClick = { onSelectSection(AppSection.STATS) },
-                    icon = { Icon(Icons.Default.BarChart, contentDescription = "Estadísticas") },
-                    label = { Text("Estadísticas") }
-                )
-                NavigationBarItem(
-                    selected = currentSection == AppSection.SETTINGS,
-                    onClick = { onSelectSection(AppSection.SETTINGS) },
-                    icon = { Icon(Icons.Default.Settings, contentDescription = "Ajustes") },
-                    label = { Text("Ajustes") }
-                )
+                NavigationBar {
+                    NavigationBarItem(
+                        selected = currentSection == AppSection.HOME,
+                        onClick = { onSelectSection(AppSection.HOME) },
+                        icon = { Icon(Icons.Default.Home, contentDescription = "Inicio") },
+                        label = { Text("Inicio") }
+                    )
+                    NavigationBarItem(
+                        selected = currentSection == AppSection.LIBRARY,
+                        onClick = { onSelectSection(AppSection.LIBRARY) },
+                        icon = { Icon(Icons.Default.Book, contentDescription = "Biblioteca") },
+                        label = { Text("Biblioteca") }
+                    )
+                    NavigationBarItem(
+                        selected = currentSection == AppSection.STATS,
+                        onClick = { onSelectSection(AppSection.STATS) },
+                        icon = { Icon(Icons.Default.BarChart, contentDescription = "Estadísticas") },
+                        label = { Text("Estadísticas") }
+                    )
+                    NavigationBarItem(
+                        selected = currentSection == AppSection.SETTINGS,
+                        onClick = { onSelectSection(AppSection.SETTINGS) },
+                        icon = { Icon(Icons.Default.Settings, contentDescription = "Ajustes") },
+                        label = { Text("Ajustes") }
+                    )
+                }
             }
         },
         content = content
@@ -143,7 +217,7 @@ fun MainAppScaffold(
 @Composable
 fun OnboardingDialog(
     onPickFiles: () -> Unit,
-    onPickFolder: () -> Unit,
+    onScanDeviceStorage: () -> Unit,
     onDismiss: () -> Unit
 ) {
     AlertDialog(
@@ -151,8 +225,8 @@ fun OnboardingDialog(
         title = { Text("Bienvenido a Un Respiro Lector") },
         text = {
             Text(
-                "Importa tus libros digitales (EPUB, PDF, TXT, HTML, FB2) directamente desde tu dispositivo. " +
-                    "Todo el procesamiento y las estadísticas son 100% locales y sin conexión, sin nube ni servidores externos."
+                "Importa tus libros digitales (EPUB, PDF, TXT, HTML, FB2) directamente desde tu teléfono. " +
+                    "Todo el almacenamiento, la búsqueda de archivos y las estadísticas son 100% locales y sin conexión."
             )
         },
         confirmButton = {
@@ -160,8 +234,40 @@ fun OnboardingDialog(
         },
         dismissButton = {
             Row {
-                TextButton(onClick = onPickFolder) { Text("Elegir carpeta") }
+                TextButton(onClick = onScanDeviceStorage) { Text("Buscar en teléfono") }
                 TextButton(onClick = onDismiss) { Text("Ahora no") }
+            }
+        }
+    )
+}
+
+@Composable
+fun StoragePermissionDialog(
+    onGrantPermission: () -> Unit,
+    onPickFolderSaf: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Permiso para buscar libros") },
+        text = {
+            Text(
+                "Para localizar automáticamente tus archivos EPUB, PDF, TXT, HTML y FB2 en las carpetas del teléfono, " +
+                    "necesitamos permiso de lectura en el almacenamiento local. Nunca enviamos tus archivos fuera del dispositivo."
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onGrantPermission,
+                colors = ButtonDefaults.buttonColors(containerColor = SageAccent)
+            ) {
+                Text("Conceder acceso")
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onPickFolderSaf) { Text("Elegir carpeta") }
+                TextButton(onClick = onDismiss) { Text("Cancelar") }
             }
         }
     )
@@ -178,7 +284,7 @@ fun FolderScanDialog(
         is ReaderViewModel.ScanUiState.Scanning -> {
             AlertDialog(
                 onDismissRequest = onCancel,
-                title = { Text("Buscando libros en carpeta...") },
+                title = { Text("Buscando libros en el dispositivo...") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -203,7 +309,7 @@ fun FolderScanDialog(
                 title = { Text("Libros encontrados (${scanState.items.size})") },
                 text = {
                     if (scanState.items.isEmpty()) {
-                        Text("No se encontraron archivos EPUB, PDF, TXT, HTML o FB2 en la carpeta elegida.")
+                        Text("No se encontraron archivos EPUB, PDF, TXT, HTML o FB2 en la ubicación analizada.")
                     } else {
                         LazyColumn(modifier = Modifier.heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(scanState.items) { item ->
@@ -246,6 +352,7 @@ fun HomeScreen(
     onPickFiles: () -> Unit,
     onPickFolder: () -> Unit,
     onNavigateSettings: () -> Unit,
+    onScanDeviceStorage: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val currentBook = books.firstOrNull { it.book.status == "READING" } ?: books.firstOrNull()
@@ -267,10 +374,23 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("Un Respiro Lector", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    TopLeftBrandEmblem()
+                    Text(
+                        text = "Un Respiro Lector",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(timeText, style = MaterialTheme.typography.labelMedium)
-                    Spacer(Modifier.width(12.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text("Racha ${streak.currentStreak}d", style = MaterialTheme.typography.labelMedium, color = SageAccent)
                     IconButton(onClick = onNavigateSettings) {
                         Icon(Icons.Default.Settings, contentDescription = "Ajustes")
@@ -278,6 +398,51 @@ fun HomeScreen(
                 }
             }
             HorizontalDivider()
+        }
+
+        // Tarjeta de identidad en pantalla de inicio
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(16.dp))
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.app_logo_zen),
+                    contentDescription = "Reto lectura consciente",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(86.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "Tu espacio de lectura local",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        "Lectura sin conexión ni nube. Explora archivos compatibles en tu dispositivo o abre tu libro actual.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = onScanDeviceStorage,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                        ) {
+                            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Buscar libros", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
         }
 
         item {
@@ -336,7 +501,7 @@ fun HomeScreen(
                         OutlinedButton(onClick = onPickFolder) {
                             Icon(Icons.Default.FolderOpen, contentDescription = null)
                             Spacer(Modifier.width(6.dp))
-                            Text("Escanear carpeta")
+                            Text("Elegir carpeta")
                         }
                     }
                 }
@@ -396,6 +561,7 @@ fun LibraryScreen(
     onPickFolder: () -> Unit,
     onToggleFavorite: (BookWithPosition) -> Unit,
     onDeleteBook: (String) -> Unit,
+    onScanDeviceStorage: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var query by remember { mutableStateOf("") }
@@ -408,11 +574,44 @@ fun LibraryScreen(
     }
 
     Column(modifier = modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Biblioteca (${books.size})", style = MaterialTheme.typography.titleLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onPickFolder) { Text("Carpeta") }
-                Button(onClick = onPickFiles) { Text("Agregar") }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                TopLeftBrandEmblem()
+                Text(
+                    "Biblioteca (${books.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedButton(
+                    onClick = onScanDeviceStorage,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text("Buscar")
+                }
+                OutlinedButton(
+                    onClick = onPickFolder,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text("Carpeta")
+                }
+                Button(
+                    onClick = onPickFiles,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text("Agregar")
+                }
             }
         }
         OutlinedTextField(
@@ -472,7 +671,13 @@ fun StatsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text("Estadísticas reales", style = MaterialTheme.typography.titleLarge)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TopLeftBrandEmblem()
+                Text("Estadísticas reales", style = MaterialTheme.typography.titleLarge)
+            }
         }
         item {
             Column(
@@ -505,13 +710,30 @@ fun SettingsScreen(
         modifier = modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item { Text("Ajustes y privacidad", style = MaterialTheme.typography.titleLarge) }
+        item {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                TopLeftBrandEmblem()
+                Text("Ajustes y privacidad", style = MaterialTheme.typography.titleLarge)
+            }
+        }
         item {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Modo nocturno de la aplicación")
                 Switch(
                     checked = preferences.appDarkMode,
                     onCheckedChange = { checked -> onUpdatePreferences { it.copy(appDarkMode = checked) } }
+                )
+            }
+        }
+        item {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Espacio inferior de publicidad o anuncios")
+                Switch(
+                    checked = preferences.showAdBanner,
+                    onCheckedChange = { checked -> onUpdatePreferences { it.copy(showAdBanner = checked) } }
                 )
             }
         }
@@ -564,14 +786,34 @@ fun ReaderScreen(
     var stageHeightPx by remember { mutableIntStateOf(1400) }
     val density = LocalDensity.current
 
-    val pages = remember(document, stageWidthPx, stageHeightPx, preferences.fontSizeSp, preferences.lineHeightMultiplier) {
+    val activeFitMode = preferences.fitMode.ifBlank { "fit_width" }
+    val activeZoomScale = preferences.zoomScale.coerceIn(0.75f, 2.4f)
+    val effectiveFontSizeSp = if (activeFitMode == "custom") {
+        (preferences.fontSizeSp * activeZoomScale).coerceIn(12f, 40f)
+    } else {
+        preferences.fontSizeSp
+    }
+    val effectiveMarginDp = if (activeFitMode == "fit_width") {
+        minOf(preferences.marginHorizontalDp, 12)
+    } else {
+        preferences.marginHorizontalDp
+    }
+
+    val pages = remember(
+        document,
+        stageWidthPx,
+        stageHeightPx,
+        effectiveFontSizeSp,
+        effectiveMarginDp,
+        preferences.lineHeightMultiplier
+    ) {
         if (document == null || document.isFixedLayout) emptyList()
         else with(density) {
             ReflowPaginator.paginate(
                 document = document,
-                availableWidthPx = (stageWidthPx - (preferences.marginHorizontalDp.dp.toPx() * 2)).toInt(),
+                availableWidthPx = (stageWidthPx - (effectiveMarginDp.dp.toPx() * 2)).toInt(),
                 availableHeightPx = (stageHeightPx - 48.dp.toPx()).toInt(),
-                textSizePx = preferences.fontSizeSp.sp.toPx(),
+                textSizePx = effectiveFontSizeSp.sp.toPx(),
                 lineSpacingMultiplier = preferences.lineHeightMultiplier
             )
         }
@@ -618,7 +860,7 @@ fun ReaderScreen(
         }
     }
 
-    LaunchedEffect(document, currentPage, stageWidthPx, stageHeightPx) {
+    LaunchedEffect(document, currentPage, stageWidthPx, stageHeightPx, activeFitMode, activeZoomScale) {
         if (document?.isFixedLayout == true && stageWidthPx > 0 && stageHeightPx > 0) {
             pdfBitmap = withContext(Dispatchers.IO) {
                 runCatching {
@@ -627,10 +869,17 @@ fun ReaderScreen(
                         PdfRenderer(pfd).use { renderer ->
                             val idx = (currentPage - 1).coerceIn(0, renderer.pageCount - 1)
                             renderer.openPage(idx).use { page ->
-                                val scale = minOf(
-                                    stageWidthPx.toFloat() / page.width.toFloat(),
-                                    stageHeightPx.toFloat() / page.height.toFloat()
-                                ).coerceAtLeast(0.5f)
+                                val fitWidthScale = (stageWidthPx - 16).coerceAtLeast(100).toFloat() / page.width.toFloat()
+                                val fitPageScale = minOf(
+                                    fitWidthScale,
+                                    (stageHeightPx - 16).coerceAtLeast(100).toFloat() / page.height.toFloat()
+                                )
+                                val scale = when (activeFitMode) {
+                                    "fit_page" -> fitPageScale
+                                    "custom" -> fitWidthScale * activeZoomScale
+                                    else -> fitWidthScale
+                                }.coerceIn(0.4f, 2.8f)
+
                                 val bmp = Bitmap.createBitmap(
                                     (page.width * scale).toInt().coerceAtLeast(1),
                                     (page.height * scale).toInt().coerceAtLeast(1),
@@ -644,6 +893,11 @@ fun ReaderScreen(
                 }.getOrNull()
             }
         }
+    }
+
+    val adjustZoom: (Float) -> Unit = { delta ->
+        val next = (activeZoomScale + delta).coerceIn(0.75f, 2.4f)
+        onUpdatePreferences { it.copy(fitMode = "custom", zoomScale = (next * 20f).roundToInt() / 20f) }
     }
 
     val bgColor = when (preferences.readerThemeMode) {
@@ -666,9 +920,51 @@ fun ReaderScreen(
     if (showAppearanceSheet) {
         AlertDialog(
             onDismissRequest = { showAppearanceSheet = false },
-            title = { Text("Lectura y modo nocturno") },
+            title = { Text("Lectura, zoom y modo nocturno") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "Zoom y ajuste a pantalla (${
+                            when (activeFitMode) {
+                                "fit_width" -> "Ajustado al ancho"
+                                "fit_page" -> "Página completa"
+                                else -> "${(activeZoomScale * 100).roundToInt()}%"
+                            }
+                        })",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            "fit_width" to "Ancho",
+                            "fit_page" to "Página",
+                            "custom" to "Manual"
+                        ).forEach { (id, label) ->
+                            OutlinedButton(
+                                onClick = {
+                                    onUpdatePreferences {
+                                        it.copy(
+                                            fitMode = id,
+                                            zoomScale = if (id == "custom") activeZoomScale else 1.0f
+                                        )
+                                    }
+                                },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text(label)
+                            }
+                        }
+                    }
+                    Slider(
+                        value = activeZoomScale,
+                        onValueChange = { z ->
+                            onUpdatePreferences { it.copy(fitMode = "custom", zoomScale = z) }
+                        },
+                        valueRange = 0.75f..2.4f
+                    )
+                    HorizontalDivider()
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("light" to "Papel", "sepia" to "Sepia", "night" to "Noche").forEach { (id, label) ->
                             OutlinedButton(onClick = { onUpdatePreferences { it.copy(readerThemeMode = id) } }) {
@@ -676,7 +972,7 @@ fun ReaderScreen(
                             }
                         }
                     }
-                    Text("Tamaño de letra: ${preferences.fontSizeSp.toInt()} sp")
+                    Text("Tamaño de letra base: ${preferences.fontSizeSp.toInt()} sp")
                     Slider(
                         value = preferences.fontSizeSp,
                         onValueChange = { v -> onUpdatePreferences { it.copy(fontSizeSp = v) } },
@@ -721,6 +1017,28 @@ fun ReaderScreen(
                         }
                     },
                     actions = {
+                        IconButton(onClick = { adjustZoom(-0.15f) }) {
+                            Icon(Icons.Default.ZoomOut, contentDescription = "Alejar zoom")
+                        }
+                        TextButton(
+                            onClick = {
+                                val nextMode = if (activeFitMode == "fit_width") "fit_page" else "fit_width"
+                                onUpdatePreferences { it.copy(fitMode = nextMode, zoomScale = 1.0f) }
+                            },
+                            contentPadding = PaddingValues(horizontal = 6.dp)
+                        ) {
+                            Text(
+                                when (activeFitMode) {
+                                    "custom" -> "${(activeZoomScale * 100).roundToInt()}%"
+                                    "fit_page" -> "Pág."
+                                    else -> "Ancho"
+                                },
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                        IconButton(onClick = { adjustZoom(0.15f) }) {
+                            Icon(Icons.Default.ZoomIn, contentDescription = "Acercar zoom")
+                        }
                         IconButton(onClick = {
                             onUpdatePreferences {
                                 it.copy(readerThemeMode = if (it.readerThemeMode == "night") "light" else "night")
@@ -729,7 +1047,7 @@ fun ReaderScreen(
                             Icon(Icons.Default.DarkMode, contentDescription = "Modo nocturno")
                         }
                         IconButton(onClick = { showAppearanceSheet = true }) {
-                            Icon(Icons.Default.Tune, contentDescription = "Tipografía")
+                            Icon(Icons.Default.Tune, contentDescription = "Tipografía y ajuste")
                         }
                     }
                 )
@@ -771,17 +1089,32 @@ fun ReaderScreen(
                             currentPage -= 1
                         }
                     },
-                    onToggleChrome = { showChrome = !showChrome }
+                    onToggleChrome = { showChrome = !showChrome },
+                    onPinchZoom = { factor ->
+                        val next = (activeZoomScale * factor).coerceIn(0.75f, 2.4f)
+                        onUpdatePreferences { it.copy(fitMode = "custom", zoomScale = next) }
+                    }
                 ) {
                     if (document.isFixedLayout) {
                         val bmp = pdfBitmap
                         if (bmp != null) {
-                            Image(
-                                bitmap = bmp.asImageBitmap(),
-                                contentDescription = "Página $currentPage de PDF",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize().padding(8.dp)
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                val bmpWidthDp = with(density) { bmp.width.toDp() }
+                                val bmpHeightDp = with(density) { bmp.height.toDp() }
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = "Página $currentPage de PDF",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.size(width = bmpWidthDp, height = bmpHeightDp)
+                                )
+                            }
                         } else {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 CircularProgressIndicator()
@@ -792,12 +1125,12 @@ fun ReaderScreen(
                         Text(
                             text = pageContentText,
                             color = textColor,
-                            fontSize = preferences.fontSizeSp.sp,
-                            lineHeight = (preferences.fontSizeSp * preferences.lineHeightMultiplier).sp,
+                            fontSize = effectiveFontSizeSp.sp,
+                            lineHeight = (effectiveFontSizeSp * preferences.lineHeightMultiplier).sp,
                             fontFamily = if (preferences.fontFamily == "serif") FontFamily.Serif else FontFamily.SansSerif,
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(horizontal = preferences.marginHorizontalDp.dp, vertical = 20.dp)
+                                .padding(horizontal = effectiveMarginDp.dp, vertical = 20.dp)
                         )
                     }
                 }

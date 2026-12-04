@@ -6,9 +6,20 @@ on:
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'Tipo de compilación Android'
+        required: true
+        default: 'both'
+        type: choice
+        options:
+          - both
+          - debug
+          - release
 
 jobs:
   build-and-test:
+    name: Compilar Un Respiro Lector
     runs-on: ubuntu-latest
 
     steps:
@@ -22,30 +33,74 @@ jobs:
           java-version: '17'
 
       - name: Configurar Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       - name: Configurar Gradle 8.10.2
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
 
+      - name: Configurar Keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 --decode > release.jks
+            echo "Keystore configurado."
+          else
+            echo "Compilación sin firma de publicación."
+          fi
+
       - name: Ejecutar pruebas unitarias
-        run: gradle testDebugUnitTest --no-daemon
+        run: gradle testDebugUnitTest --no-daemon --stacktrace
+
+      - name: Ejecutar Android Lint
+        run: gradle lintDebug --no-daemon
 
       - name: Compilar APK de prueba (Debug)
+        if: ${{ github.event.inputs.build_type != 'release' }}
         run: gradle assembleDebug --no-daemon
 
-      - name: Compilar AAB de publicación (Release)
-        run: gradle bundleRelease --no-daemon
+      - name: Compilar APK y AAB de publicación (Release)
+        if: ${{ github.event.inputs.build_type != 'debug' }}
+        env:
+          ANDROID_KEYSTORE_PATH: release.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle assembleRelease bundleRelease --no-daemon
 
-      - name: Subir artefacto APK de prueba
+      - name: Limpiar Keystore
+        if: always()
+        run: rm -f release.jks
+
+      - name: Subir artefacto APK Debug
+        if: ${{ success() && github.event.inputs.build_type != 'release' }}
         uses: actions/upload-artifact@v4
         with:
           name: un-respiro-lector-debug-apk
           path: app/build/outputs/apk/debug/*.apk
 
+      - name: Subir artefacto APK Release
+        if: ${{ success() && github.event.inputs.build_type != 'debug' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: un-respiro-lector-release-apk
+          path: app/build/outputs/apk/release/*.apk
+
       - name: Subir artefacto AAB
+        if: ${{ success() && github.event.inputs.build_type != 'debug' }}
         uses: actions/upload-artifact@v4
         with:
           name: un-respiro-lector-release-aab
           path: app/build/outputs/bundle/release/*.aab
+
+      - name: Subir reportes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: un-respiro-lector-reportes
+          path: |
+            app/build/reports/tests/
+            app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore

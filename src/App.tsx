@@ -39,10 +39,12 @@ import { SettingsView } from './components/SettingsView';
 import { OnboardingModal } from './components/OnboardingModal';
 import { ImportDrawer } from './components/ImportDrawer';
 import { ReaderView } from './components/ReaderView';
+import { AdBannerSlot } from './components/AdBannerSlot';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<MainTab>('home');
   const [isReady, setIsReady] = useState(false);
+  const [showSplash, setShowSplash] = useState(true);
 
   const [books, setBooks] = useState<BookRecord[]>([]);
   const [dailyStats, setDailyStats] = useState<DailyReadingStat[]>([]);
@@ -80,6 +82,8 @@ export default function App() {
 
   useEffect(() => {
     loadInitialState();
+    const timer = window.setTimeout(() => setShowSplash(false), 650);
+    return () => window.clearTimeout(timer);
   }, [loadInitialState]);
 
   // Sync dark mode class on <html>
@@ -346,12 +350,26 @@ export default function App() {
     setShowOnboarding(true);
   };
 
-  if (!isReady) {
+  if (!isReady || showSplash) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F6F3EB] dark:bg-[#151514] text-[#252525] dark:text-[#ECE9E0]">
-        <div className="flex items-center gap-3 text-sm">
-          <div className="w-5 h-5 rounded-full border-2 border-[#5C6B55] border-t-transparent animate-spin" />
-          <span>Abriendo biblioteca local...</span>
+      <div className="min-h-screen flex flex-col items-center justify-center gap-5 bg-[#F6F3EB] dark:bg-[#151514] text-[#252525] dark:text-[#ECE9E0] p-6 text-center">
+        <img
+          src="/assets/aistudio/Reto_de_lectura_en_jard_n_zen_d62d6116.png"
+          alt="Un Respiro Lector"
+          referrerPolicy="no-referrer"
+          className="w-36 h-36 sm:w-44 sm:h-44 rounded-3xl object-cover shadow-lg border border-[#E4E1D8] dark:border-[#2C2C29]"
+        />
+        <div className="space-y-1">
+          <h1 className="text-2xl font-serif-reader font-semibold tracking-tight">
+            Un Respiro Lector
+          </h1>
+          <p className="text-xs text-[#8A8A8A] dark:text-[#9B988F]">
+            Lectura consciente, local y sin conexión
+          </p>
+        </div>
+        <div className="flex items-center gap-2.5 text-xs text-[#5C6B55] dark:text-[#8CA382]">
+          <div className="w-4 h-4 rounded-full border-2 border-current border-t-transparent animate-spin" />
+          <span>Cargando biblioteca local...</span>
         </div>
       </div>
     );
@@ -367,15 +385,45 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#F6F3EB] dark:bg-[#151514] text-[#252525] dark:text-[#ECE9E0] transition-colors duration-200">
       <div className="max-w-7xl mx-auto flex flex-col lg:flex-row min-h-screen">
-        {/* Desktop Persistent Side Navigation */}
-        <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:shrink-0 border-r border-[#E4E1D8] dark:border-[#2C2C29] p-5 justify-between sticky top-0 h-screen">
+        {/* Mobile & Tablet Non-Overlapping Top-Left Brand Bar */}
+        <div className="lg:hidden flex items-center justify-between gap-3 px-4 pt-3.5 pb-2.5 border-b border-[#E4E1D8] dark:border-[#2C2C29]">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img
+              src="/assets/aistudio/Reto_de_lectura_en_jard_n_zen_d62d6116.png"
+              alt="Logo Un Respiro Lector"
+              referrerPolicy="no-referrer"
+              className="w-9 h-9 rounded-xl object-cover shrink-0 border border-[#E4E1D8] dark:border-[#2C2C29]"
+            />
+            <span className="text-base font-serif-reader font-semibold tracking-tight truncate">
+              Un Respiro Lector
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowImportDrawer(true)}
+            className="min-h-[38px] px-3 rounded-lg bg-[#5C6B55] text-white text-xs font-medium shrink-0 cursor-pointer"
+          >
+            Agregar libro
+          </button>
+        </div>
+
+        {/* Desktop Persistent Side Navigation with Top-Left Logo */}
+        <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 border-r border-[#E4E1D8] dark:border-[#2C2C29] p-5 justify-between sticky top-0 h-screen">
           <div className="space-y-8">
-            <div className="px-2">
-              <div className="text-lg font-serif-reader font-semibold tracking-tight">
-                Un Respiro Lector
-              </div>
-              <div className="text-xs text-[#8A8A8A] dark:text-[#9B988F] mt-0.5">
-                Biblioteca local sin conexión
+            <div className="flex items-center gap-3 px-1">
+              <img
+                src="/assets/aistudio/Reto_de_lectura_en_jard_n_zen_d62d6116.png"
+                alt="Logo Un Respiro Lector"
+                referrerPolicy="no-referrer"
+                className="w-11 h-11 rounded-xl object-cover shrink-0 border border-[#E4E1D8] dark:border-[#2C2C29]"
+              />
+              <div className="min-w-0">
+                <div className="text-base font-serif-reader font-semibold tracking-tight truncate">
+                  Un Respiro Lector
+                </div>
+                <div className="text-[11px] text-[#8A8A8A] dark:text-[#9B988F] truncate">
+                  Biblioteca local
+                </div>
               </div>
             </div>
 
@@ -408,7 +456,7 @@ export default function App() {
         </aside>
 
         {/* Main Scrollable Content */}
-        <main className="flex-1 min-w-0 px-4 sm:px-8 pt-5 sm:pt-7">
+        <main className="flex-1 min-w-0 px-4 sm:px-8 pt-5 sm:pt-7 pb-14 lg:pb-16">
           {activeTab === 'home' && (
             <HomeView
               books={books}
@@ -456,10 +504,21 @@ export default function App() {
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation Bar (4 sections, <= 15% height, >= 44px touch targets) */}
+      {/* Dedicated Bottom Ad / Announcement Space */}
+      <AdBannerSlot
+        visible={preferences.showAdBanner !== false && !activeReader}
+        onDismiss={() =>
+          handleUpdatePreferences({
+            ...preferences,
+            showAdBanner: false,
+          })
+        }
+      />
+
+      {/* Mobile Bottom Navigation Bar (4 sections, <= 15% combined sticky height, >= 44px touch targets) */}
       <nav
         aria-label="Barra inferior"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-[#F6F3EB]/95 dark:bg-[#151514]/95 backdrop-blur-md border-t border-[#E4E1D8] dark:border-[#2C2C29] grid grid-cols-4 items-center px-2"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-14 bg-[#F6F3EB]/95 dark:bg-[#151514]/95 backdrop-blur-md border-t border-[#E4E1D8] dark:border-[#2C2C29] grid grid-cols-4 items-center px-2"
       >
         {navItems.map((item) => {
           const Icon = item.icon;

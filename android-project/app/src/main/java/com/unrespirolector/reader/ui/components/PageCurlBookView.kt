@@ -4,6 +4,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -19,6 +21,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import kotlinx.coroutines.launch
@@ -28,8 +31,7 @@ import kotlin.math.abs
  * Componente que emula el paso de hoja físico mediante:
  * - Curvatura 3D (rotationY + cameraDistance)
  * - Sombra dinámica proyectada en el borde de la página
- * - Arrastre horizontal interactivo y zonas táctiles izquierda/centro/derecha
- * - Modo simplificado o instantáneo para dispositivos de gama baja / accesibilidad
+ * - Arrastre horizontal interactivo, zonas táctiles izquierda/centro/derecha y pellizco para zoom
  */
 @Composable
 fun PageCurlBookView(
@@ -40,6 +42,7 @@ fun PageCurlBookView(
     onNextPage: () -> Unit,
     onPrevPage: () -> Unit,
     onToggleChrome: () -> Unit,
+    onPinchZoom: (Float) -> Unit = {},
     modifier: Modifier = Modifier,
     pageContent: @Composable () -> Unit
 ) {
@@ -54,6 +57,22 @@ fun PageCurlBookView(
             .onSizeChanged { size ->
                 widthPx = size.width.toFloat().coerceAtLeast(1f)
             }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val pressed = event.changes.filter { it.pressed }
+                        if (pressed.size >= 2) {
+                            val zoom = event.calculateZoom()
+                            if (abs(zoom - 1f) > 0.015f) {
+                                onPinchZoom(zoom)
+                            }
+                            event.changes.forEach { it.consume() }
+                        }
+                        if (pressed.isEmpty()) break
+                    }
+                }
+            }
             .pointerInput(currentPage, totalPages) {
                 detectTapGestures { offset ->
                     val ratio = offset.x / widthPx
@@ -67,6 +86,7 @@ fun PageCurlBookView(
             .pointerInput(currentPage, totalPages, pageTurnMode) {
                 detectHorizontalDragGestures(
                     onHorizontalDrag = { change, delta ->
+                        if (change.isConsumed) return@detectHorizontalDragGestures
                         change.consume()
                         scope.launch {
                             val target = (dragOffset.value + delta).coerceIn(-widthPx * 0.75f, widthPx * 0.75f)

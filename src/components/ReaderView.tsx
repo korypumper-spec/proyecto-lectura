@@ -9,14 +9,18 @@ import {
   Maximize2,
   Minimize2,
   Moon,
+  RotateCcw,
   SlidersHorizontal,
   Sun,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import type {
   BookRecord,
   NightPresetId,
   ParsedBookContent,
+  ReaderFitMode,
   ReaderPreferences,
   ReflowPage,
 } from '../types/reader';
@@ -83,6 +87,8 @@ interface PdfCanvasProps {
   width: number;
   height: number;
   invertForNight: boolean;
+  fitMode: ReaderFitMode;
+  zoomScale: number;
 }
 
 const PdfPageCanvas: React.FC<PdfCanvasProps> = ({
@@ -91,6 +97,8 @@ const PdfPageCanvas: React.FC<PdfCanvasProps> = ({
   width,
   height,
   invertForNight,
+  fitMode,
+  zoomScale,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -108,10 +116,18 @@ const PdfPageCanvas: React.FC<PdfCanvasProps> = ({
         if (cancelled) return;
 
         const baseViewport = page.getViewport({ scale: 1 });
-        const scale = Math.min(
+        const fitWidthScale = (width - 12) / baseViewport.width;
+        const fitPageScale = Math.min(
           (width - 16) / baseViewport.width,
           (height - 16) / baseViewport.height
         );
+        const scale =
+          fitMode === 'fit-width'
+            ? fitWidthScale
+            : fitMode === 'fit-page'
+            ? fitPageScale
+            : fitWidthScale * Math.max(0.75, Math.min(2.4, zoomScale));
+
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const viewport = page.getViewport({ scale: Math.max(0.3, scale * dpr) });
 
@@ -135,13 +151,13 @@ const PdfPageCanvas: React.FC<PdfCanvasProps> = ({
       cancelled = true;
       renderTask?.cancel();
     };
-  }, [pdfDoc, pageNumber, width, height]);
+  }, [pdfDoc, pageNumber, width, height, fitMode, zoomScale]);
 
   return (
-    <div className="w-full h-full flex items-center justify-center overflow-hidden">
+    <div className="w-full h-full flex overflow-auto p-1 touch-pan-x touch-pan-y">
       <canvas
         ref={canvasRef}
-        className={`rounded shadow-sm transition-[filter] duration-200 ${
+        className={`m-auto shrink-0 rounded shadow-sm transition-[filter] duration-200 ${
           invertForNight ? 'invert hue-rotate-180 opacity-90' : ''
         }`}
       />
@@ -188,6 +204,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   } | null>(null);
 
   const pointerStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
+  const pinchStartRef = useRef<{ distance: number; initialZoom: number } | null>(null);
 
   // Active reading timer & anti-double-counting refs
   const accumulatedSecondsRef = useRef(0);
@@ -270,23 +287,48 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
     return () => observer.disconnect();
   }, [chromeVisible]);
 
+  const activeFitMode: ReaderFitMode = preferences.fitMode || 'fit-width';
+  const activeZoomScale = Number.isFinite(preferences.zoomScale) ? preferences.zoomScale : 1;
+
+  const effectivePreferences: ReaderPreferences = useMemo(() => {
+    const scaledFontSize =
+      activeFitMode === 'custom'
+        ? Math.max(12, Math.min(42, Math.round(preferences.fontSize * activeZoomScale * 10) / 10))
+        : preferences.fontSize;
+    const fittedMargin =
+      activeFitMode === 'fit-width'
+        ? Math.min(preferences.marginHorizontal, stageSize.width < 640 ? 14 : 22)
+        : preferences.marginHorizontal;
+    return {
+      ...preferences,
+      fitMode: activeFitMode,
+      zoomScale: activeZoomScale,
+      fontSize: scaledFontSize,
+      marginHorizontal: fittedMargin,
+    };
+  }, [preferences, activeFitMode, activeZoomScale, stageSize.width]);
+
+  const adjustZoom = useCallback(
+    (delta: number) => {
+      const next = Math.max(0.75, Math.min(2.4, Math.round((activeZoomScale + delta) * 20) / 20));
+      onUpdatePreferences({
+        ...preferences,
+        fitMode: 'custom',
+        zoomScale: next,
+      });
+    },
+    [activeZoomScale, onUpdatePreferences, preferences]
+  );
+
   // Reflow pagination calculation
   const reflowPages: ReflowPage[] = useMemo(() => {
     if (!parsedContent || parsedContent.isFixedLayout) return [];
     const verticalPadding = 48;
     const availHeight = Math.max(200, stageSize.height - verticalPadding);
-    const maxColWidth = Math.min(stageSize.width, 820);
-    return paginateReflowBook(parsedContent, preferences, maxColWidth, availHeight);
-  }, [
-    parsedContent,
-    preferences.fontFamily,
-    preferences.fontSize,
-    preferences.lineHeight,
-    preferences.marginHorizontal,
-    preferences.textAlign,
-    stageSize.width,
-    stageSize.height,
-  ]);
+    const maxColWidth =
+      activeFitMode === 'fit-width' ? stageSize.width : Math.min(stageSize.width, 820);
+    return paginateReflowBook(parsedContent, effectivePreferences, maxColWidth, availHeight);
+  }, [parsedContent, effectivePreferences, activeFitMode, stageSize.width, stageSize.height]);
 
   const totalPages = useMemo(() => {
     if (!parsedContent) return Math.max(1, book.totalPages);
@@ -439,12 +481,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   // Pointer drag & edge tap handlers for realistic page turn
   const handlePointerDown = (e: React.PointerEvent) => {
     if (preferences.continuousScroll || showAppearance || showToc) return;
+    if (pinchStartRef.current) return;
     if ((e.target as HTMLElement).closest('button, input, select')) return;
     pointerStartRef.current = { x: e.clientX, y: e.clientY, time: Date.now() };
     setIsDragging(true);
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
+    if (pinchStartRef.current) return;
     if (!isDragging || !pointerStartRef.current) return;
     const dx = e.clientX - pointerStartRef.current.x;
     const dy = e.clientY - pointerStartRef.current.y;
@@ -454,6 +498,12 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
+    if (pinchStartRef.current) {
+      pointerStartRef.current = null;
+      setIsDragging(false);
+      setDragDeltaX(0);
+      return;
+    }
     if (!pointerStartRef.current) return;
     const start = pointerStartRef.current;
     pointerStartRef.current = null;
@@ -488,6 +538,55 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       } else {
         setChromeVisible((v) => !v);
       }
+    }
+  };
+
+  const getTouchDistance = (touches: React.TouchList) => {
+    const dx = touches[0].clientX - touches[1].clientX;
+    const dy = touches[0].clientY - touches[1].clientY;
+    return Math.hypot(dx, dy);
+  };
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length === 2) {
+      pointerStartRef.current = null;
+      setIsDragging(false);
+      setDragDeltaX(0);
+      pinchStartRef.current = {
+        distance: Math.max(10, getTouchDistance(e.touches)),
+        initialZoom: activeZoomScale,
+      };
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (e.touches.length === 2 && pinchStartRef.current) {
+      const dist = getTouchDistance(e.touches);
+      const ratio = dist / pinchStartRef.current.distance;
+      const nextZoom = Math.max(
+        0.75,
+        Math.min(2.4, Math.round(pinchStartRef.current.initialZoom * ratio * 20) / 20)
+      );
+      if (Math.abs(nextZoom - activeZoomScale) >= 0.05) {
+        onUpdatePreferences({
+          ...preferences,
+          fitMode: 'custom',
+          zoomScale: nextZoom,
+        });
+      }
+    }
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    if (e.touches.length < 2) {
+      pinchStartRef.current = null;
+    }
+  };
+
+  const handleWheelZoom = (e: React.WheelEvent) => {
+    if (e.ctrlKey || e.metaKey) {
+      e.preventDefault();
+      adjustZoom(e.deltaY < 0 ? 0.1 : -0.1);
     }
   };
 
@@ -551,22 +650,24 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
       <div
         style={{
           fontFamily: fontStack,
-          fontSize: `${preferences.fontSize}px`,
-          lineHeight: preferences.lineHeight,
-          textAlign: preferences.textAlign,
-          paddingLeft: `${preferences.marginHorizontal}px`,
-          paddingRight: `${preferences.marginHorizontal}px`,
+          fontSize: `${effectivePreferences.fontSize}px`,
+          lineHeight: effectivePreferences.lineHeight,
+          textAlign: effectivePreferences.textAlign,
+          paddingLeft: `${effectivePreferences.marginHorizontal}px`,
+          paddingRight: `${effectivePreferences.marginHorizontal}px`,
         }}
-        className="w-full max-w-[820px] mx-auto select-none"
+        className={`w-full mx-auto select-none ${
+          activeFitMode === 'fit-width' ? 'max-w-none' : 'max-w-[820px]'
+        }`}
       >
         {page.paragraphs.map((item, idx) =>
           item.isHeading ? (
             <h2
               key={idx}
               style={{
-                fontSize: `${Math.round(preferences.fontSize * 1.25)}px`,
+                fontSize: `${Math.round(effectivePreferences.fontSize * 1.25)}px`,
                 lineHeight: 1.35,
-                marginBottom: `${Math.round(preferences.fontSize * 0.9)}px`,
+                marginBottom: `${Math.round(effectivePreferences.fontSize * 0.9)}px`,
               }}
               className="font-semibold text-left"
             >
@@ -576,7 +677,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             <p
               key={idx}
               style={{
-                marginBottom: `${Math.round(preferences.fontSize * 0.72)}px`,
+                marginBottom: `${Math.round(effectivePreferences.fontSize * 0.72)}px`,
               }}
             >
               {item.text}
@@ -640,7 +741,49 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => adjustZoom(-0.1)}
+              aria-label="Alejar zoom"
+              title="Alejar"
+              className="min-h-[44px] min-w-[38px] sm:min-w-[44px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+            >
+              <ZoomOut className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const nextFit: ReaderFitMode =
+                  activeFitMode === 'fit-width' ? 'fit-page' : 'fit-width';
+                onUpdatePreferences({
+                  ...preferences,
+                  fitMode: nextFit,
+                  zoomScale: 1,
+                });
+              }}
+              aria-label="Ajustar libro a la pantalla"
+              title="Alternar ajuste al ancho / página completa"
+              className="min-h-[44px] px-2 rounded-xl text-[11px] font-mono-tabular font-medium hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+            >
+              {activeFitMode === 'custom'
+                ? `${Math.round(activeZoomScale * 100)}%`
+                : activeFitMode === 'fit-width'
+                ? 'Ancho'
+                : 'Página'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => adjustZoom(0.1)}
+              aria-label="Acercar zoom"
+              title="Acercar"
+              className="min-h-[44px] min-w-[38px] sm:min-w-[44px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+            >
+              <ZoomIn className="w-4 h-4" />
+            </button>
+
             <button
               type="button"
               onClick={() =>
@@ -652,7 +795,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               }
               aria-label="Alternar modo nocturno"
               title="Modo nocturno"
-              className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+              className="min-h-[44px] min-w-[40px] sm:min-w-[44px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
             >
               {preferences.readerThemeMode === 'night' ? (
                 <Sun className="w-4 h-4" />
@@ -666,7 +809,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               onClick={() => setShowToc(true)}
               aria-label="Índice de capítulos"
               title="Capítulos"
-              className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+              className="min-h-[44px] min-w-[40px] sm:min-w-[44px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
             >
               <List className="w-4 h-4" />
             </button>
@@ -674,9 +817,9 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             <button
               type="button"
               onClick={() => setShowAppearance((v) => !v)}
-              aria-label="Configurar lectura y tipografía"
-              title="Apariencia de lectura"
-              className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+              aria-label="Configurar lectura, zoom y tipografía"
+              title="Apariencia y zoom"
+              className="min-h-[44px] min-w-[40px] sm:min-w-[44px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
             >
               <SlidersHorizontal className="w-4 h-4" />
             </button>
@@ -686,7 +829,7 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               onClick={() => setChromeVisible(false)}
               aria-label="Modo lectura inmersiva"
               title="Ocultar barras"
-              className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+              className="hidden sm:flex min-h-[44px] min-w-[44px] rounded-xl items-center justify-center hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
             >
               <Maximize2 className="w-4 h-4" />
             </button>
@@ -714,9 +857,14 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
         onPointerUp={handlePointerUp}
         onPointerCancel={() => {
           pointerStartRef.current = null;
+          pinchStartRef.current = null;
           setIsDragging(false);
           setDragDeltaX(0);
         }}
+        onTouchStart={handleTouchStart}
+        onTouchMove={handleTouchMove}
+        onTouchEnd={handleTouchEnd}
+        onWheel={handleWheelZoom}
         className="relative flex-1 overflow-hidden touch-pan-y select-none"
       >
         {isLoading ? (
@@ -746,18 +894,20 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
             <div
               style={{
                 fontFamily: fontStack,
-                fontSize: `${preferences.fontSize}px`,
-                lineHeight: preferences.lineHeight,
-                textAlign: preferences.textAlign,
-                paddingLeft: `${preferences.marginHorizontal}px`,
-                paddingRight: `${preferences.marginHorizontal}px`,
+                fontSize: `${effectivePreferences.fontSize}px`,
+                lineHeight: effectivePreferences.lineHeight,
+                textAlign: effectivePreferences.textAlign,
+                paddingLeft: `${effectivePreferences.marginHorizontal}px`,
+                paddingRight: `${effectivePreferences.marginHorizontal}px`,
               }}
-              className="w-full max-w-[820px] mx-auto space-y-6"
+              className={`w-full mx-auto space-y-6 ${
+                activeFitMode === 'fit-width' ? 'max-w-none' : 'max-w-[820px]'
+              }`}
             >
               {parsedContent?.chapters.map((ch) => (
                 <section key={ch.id} className="space-y-4 pb-8">
                   <h2
-                    style={{ fontSize: `${Math.round(preferences.fontSize * 1.3)}px` }}
+                    style={{ fontSize: `${Math.round(effectivePreferences.fontSize * 1.3)}px` }}
                     className="font-semibold text-left"
                   >
                     {ch.title}
@@ -862,6 +1012,8 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
                   width={stageSize.width}
                   height={stageSize.height - 48}
                   invertForNight={preferences.readerThemeMode === 'night'}
+                  fitMode={activeFitMode}
+                  zoomScale={activeZoomScale}
                 />
               ) : (
                 renderReflowContent(currentReflowPage)
@@ -1020,6 +1172,101 @@ export const ReaderView: React.FC<ReaderViewProps> = ({
               >
                 <X className="w-5 h-5" />
               </button>
+            </div>
+
+            {/* Zoom & Screen Fit Controls */}
+            <div className="space-y-2.5 p-3.5 rounded-xl border border-black/10 dark:border-white/10">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-medium">Zoom y ajuste a pantalla</span>
+                <span className="font-mono-tabular opacity-75">
+                  {activeFitMode === 'custom'
+                    ? `${Math.round(activeZoomScale * 100)}%`
+                    : activeFitMode === 'fit-width'
+                    ? 'Ajustado al ancho'
+                    : 'Página completa'}
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { id: 'fit-width', label: 'Ajustar al ancho' },
+                    { id: 'fit-page', label: 'Página completa' },
+                    { id: 'custom', label: 'Zoom manual' },
+                  ] as const
+                ).map((mode) => (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={() =>
+                      onUpdatePreferences({
+                        ...preferences,
+                        fitMode: mode.id,
+                        zoomScale: mode.id === 'custom' ? activeZoomScale : 1,
+                      })
+                    }
+                    className={`min-h-[40px] px-2 rounded-xl text-[11px] font-medium border cursor-pointer ${
+                      activeFitMode === mode.id
+                        ? 'border-[#5C6B55] bg-[#5C6B55]/15'
+                        : 'border-black/15 dark:border-white/15'
+                    }`}
+                  >
+                    {mode.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => adjustZoom(-0.1)}
+                  aria-label="Reducir zoom"
+                  className="min-h-[38px] min-w-[38px] rounded-lg border border-black/15 dark:border-white/15 flex items-center justify-center cursor-pointer"
+                >
+                  <ZoomOut className="w-4 h-4" />
+                </button>
+                <input
+                  type="range"
+                  min={0.75}
+                  max={2.4}
+                  step={0.05}
+                  value={activeZoomScale}
+                  onChange={(e) =>
+                    onUpdatePreferences({
+                      ...preferences,
+                      fitMode: 'custom',
+                      zoomScale: Number(e.target.value),
+                    })
+                  }
+                  aria-label="Nivel de zoom"
+                  className="flex-1 accent-[#5C6B55]"
+                />
+                <button
+                  type="button"
+                  onClick={() => adjustZoom(0.1)}
+                  aria-label="Aumentar zoom"
+                  className="min-h-[38px] min-w-[38px] rounded-lg border border-black/15 dark:border-white/15 flex items-center justify-center cursor-pointer"
+                >
+                  <ZoomIn className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdatePreferences({
+                      ...preferences,
+                      fitMode: 'fit-width',
+                      zoomScale: 1,
+                    })
+                  }
+                  title="Restablecer ajuste"
+                  aria-label="Restablecer ajuste"
+                  className="min-h-[38px] min-w-[38px] rounded-lg border border-black/15 dark:border-white/15 flex items-center justify-center cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <p className="text-[11px] opacity-65">
+                También puedes pellizcar con dos dedos sobre la página para ajustar el tamaño en tu teléfono.
+              </p>
             </div>
 
             {/* Theme Modes */}

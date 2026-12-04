@@ -101,6 +101,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </button>
         </div>
 
+        <label className="flex items-center justify-between gap-4 py-1 text-xs sm:text-sm cursor-pointer">
+          <div>
+            <div className="font-medium">Espacio inferior para publicidad o anuncios</div>
+            <div className="text-xs text-[#8A8A8A]">
+              Muestra u oculta el contenedor de anuncios en la parte inferior de la aplicación
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={preferences.showAdBanner !== false}
+            onChange={(e) =>
+              onUpdatePreferences({
+                ...preferences,
+                showAdBanner: e.target.checked,
+              })
+            }
+            className="accent-[#5C6B55] w-4 h-4 shrink-0"
+          />
+        </label>
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-[#E4E1D8] dark:border-[#2C2C29]">
           <label className="space-y-1.5 text-xs">
             <span className="font-medium block">Tema predeterminado del lector</span>

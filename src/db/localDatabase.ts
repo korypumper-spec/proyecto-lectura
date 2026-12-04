@@ -34,6 +34,9 @@ export const DEFAULT_PREFERENCES: ReaderPreferences = {
   showNavigationButtons: true,
   hideSystemChromeWhileReading: false,
   orientationLock: 'auto',
+  fitMode: 'fit-width',
+  zoomScale: 1,
+  showAdBanner: true,
 };
 
 export const DEFAULT_GOALS: ReadingGoals = {

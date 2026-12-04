@@ -264,6 +264,13 @@ export const ImportDrawer: React.FC<ImportDrawerProps> = ({
         </div>
 
         <div className="p-6 overflow-y-auto space-y-5">
+          <div className="rounded-xl bg-[#EFECE3] dark:bg-[#262623] border border-[#E4E1D8] dark:border-[#32322E] p-3.5 text-xs text-[#252525]/85 dark:text-[#ECE9E0]/85 leading-relaxed">
+            <strong>Permiso de almacenamiento local:</strong> Al pulsar{' '}
+            <em>Escanear carpeta</em>, el sistema te pedirá autorización únicamente para leer la
+            carpeta elegida y buscar libros compatibles (EPUB, PDF, TXT, HTML, FB2) sin modificar
+            ni subir tus archivos.
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               type="button"
@@ -286,9 +293,9 @@ export const ImportDrawer: React.FC<ImportDrawerProps> = ({
             >
               <FolderSearch className="w-5 h-5 text-[#5C6B55] dark:text-[#8CA382] shrink-0" />
               <div>
-                <div className="text-sm font-semibold">Escanear carpeta</div>
+                <div className="text-sm font-semibold">Conceder acceso y escanear</div>
                 <div className="text-xs text-[#8A8A8A] dark:text-[#9B988F]">
-                  Buscar en carpeta y subcarpetas
+                  Buscar libros compatibles en carpetas
                 </div>
               </div>
             </button>

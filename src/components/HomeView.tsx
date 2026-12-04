@@ -79,7 +79,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <header className="flex items-center justify-between gap-4 pb-4 border-b border-[#E4E1D8] dark:border-[#2C2C29]">
         <div className="min-w-0">
           <h1 className="text-xl sm:text-2xl font-serif-reader font-semibold tracking-tight truncate">
-            Un Respiro Lector
+            Inicio
           </h1>
         </div>
 
@@ -126,6 +126,25 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </button>
         </div>
       </header>
+
+      {/* Brand Identity & Zen Reading Screen Showcase */}
+      <section className="rounded-2xl bg-[#EFECE3] dark:bg-[#1E1E1C] border border-[#E4E1D8] dark:border-[#2C2C29] p-4 sm:p-5 flex items-center gap-4 sm:gap-5">
+        <img
+          src="/assets/aistudio/Reto_de_lectura_en_jard_n_zen_d62d6116.png"
+          alt="Reto Lectura Conciente — Un Respiro Lector"
+          referrerPolicy="no-referrer"
+          className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl object-cover shrink-0 border border-[#E4E1D8] dark:border-[#2C2C29] shadow-xs"
+        />
+        <div className="min-w-0 flex-1 space-y-1">
+          <h2 className="text-base sm:text-lg font-serif-reader font-semibold text-[#252525] dark:text-[#ECE9E0]">
+            Reto Lectura Conciente
+          </h2>
+          <p className="text-xs sm:text-sm text-[#8A8A8A] dark:text-[#9B988F] leading-relaxed">
+            Aprende, reflexiona y avanza a tu ritmo con tus libros guardados localmente en tu
+            dispositivo.
+          </p>
+        </div>
+      </section>
 
       {/* Main Focal Anchor: Current Book Hero */}
       <section aria-labelledby="current-book-heading">

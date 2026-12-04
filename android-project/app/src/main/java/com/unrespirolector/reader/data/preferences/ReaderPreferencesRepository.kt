@@ -32,7 +32,10 @@ data class ReaderPreferences(
     val textAlign: String = "justify",
     val pageTurnMode: String = "curl", // curl, slide, none
     val continuousScroll: Boolean = false,
-    val showNavButtons: Boolean = true
+    val showNavButtons: Boolean = true,
+    val fitMode: String = "fit_width", // fit_width, fit_page, custom
+    val zoomScale: Float = 1.0f,
+    val showAdBanner: Boolean = true
 )
 
 class ReaderPreferencesRepository(private val context: Context) {
@@ -54,6 +57,9 @@ class ReaderPreferencesRepository(private val context: Context) {
         val PAGE_TURN_MODE = stringPreferencesKey("page_turn_mode")
         val CONTINUOUS_SCROLL = booleanPreferencesKey("continuous_scroll")
         val SHOW_NAV_BUTTONS = booleanPreferencesKey("show_nav_buttons")
+        val FIT_MODE = stringPreferencesKey("fit_mode")
+        val ZOOM_SCALE = floatPreferencesKey("zoom_scale")
+        val SHOW_AD_BANNER = booleanPreferencesKey("show_ad_banner")
     }
 
     val preferencesFlow: Flow<ReaderPreferences> = context.readerDataStore.data.map { prefs ->
@@ -73,7 +79,10 @@ class ReaderPreferencesRepository(private val context: Context) {
             textAlign = prefs[Keys.TEXT_ALIGN] ?: "justify",
             pageTurnMode = prefs[Keys.PAGE_TURN_MODE] ?: "curl",
             continuousScroll = prefs[Keys.CONTINUOUS_SCROLL] ?: false,
-            showNavButtons = prefs[Keys.SHOW_NAV_BUTTONS] ?: true
+            showNavButtons = prefs[Keys.SHOW_NAV_BUTTONS] ?: true,
+            fitMode = prefs[Keys.FIT_MODE] ?: "fit_width",
+            zoomScale = prefs[Keys.ZOOM_SCALE] ?: 1.0f,
+            showAdBanner = prefs[Keys.SHOW_AD_BANNER] ?: true
         )
     }
 
@@ -95,7 +104,10 @@ class ReaderPreferencesRepository(private val context: Context) {
                 textAlign = prefs[Keys.TEXT_ALIGN] ?: "justify",
                 pageTurnMode = prefs[Keys.PAGE_TURN_MODE] ?: "curl",
                 continuousScroll = prefs[Keys.CONTINUOUS_SCROLL] ?: false,
-                showNavButtons = prefs[Keys.SHOW_NAV_BUTTONS] ?: true
+                showNavButtons = prefs[Keys.SHOW_NAV_BUTTONS] ?: true,
+                fitMode = prefs[Keys.FIT_MODE] ?: "fit_width",
+                zoomScale = prefs[Keys.ZOOM_SCALE] ?: 1.0f,
+                showAdBanner = prefs[Keys.SHOW_AD_BANNER] ?: true
             )
             val next = transform(current)
             prefs[Keys.ONBOARDING_SEEN] = next.onboardingSeen
@@ -114,6 +126,9 @@ class ReaderPreferencesRepository(private val context: Context) {
             prefs[Keys.PAGE_TURN_MODE] = next.pageTurnMode
             prefs[Keys.CONTINUOUS_SCROLL] = next.continuousScroll
             prefs[Keys.SHOW_NAV_BUTTONS] = next.showNavButtons
+            prefs[Keys.FIT_MODE] = next.fitMode
+            prefs[Keys.ZOOM_SCALE] = next.zoomScale
+            prefs[Keys.SHOW_AD_BANNER] = next.showAdBanner
         }
     }
 }

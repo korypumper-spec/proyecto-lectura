@@ -87,6 +87,8 @@ export type PageTurnMode = 'curl' | 'slide' | 'none';
 
 export type TextAlignMode = 'justify' | 'left';
 
+export type ReaderFitMode = 'fit-width' | 'fit-page' | 'custom';
+
 export interface ReaderPreferences {
   appDarkMode: boolean;
   readerThemeMode: ReaderThemeMode;
@@ -105,6 +107,9 @@ export interface ReaderPreferences {
   showNavigationButtons: boolean;
   hideSystemChromeWhileReading: boolean;
   orientationLock: 'auto' | 'portrait' | 'landscape';
+  fitMode: ReaderFitMode;
+  zoomScale: number;
+  showAdBanner: boolean;
 }
 
 export interface ReadingGoals {
